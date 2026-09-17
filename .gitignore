@@ -1,5 +1,6 @@
 node_modules/
 dist/
+artifacts/
 coverage/
 logs/
 data/
@@ -8,5 +9,6 @@ data/
 .env.*
 !.env.example
 *.local.json
+*.local.http
 .DS_Store
 storage_state.json

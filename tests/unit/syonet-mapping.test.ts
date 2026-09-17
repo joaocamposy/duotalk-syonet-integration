@@ -20,6 +20,7 @@ const lead: DuotalkLeadData = {
   canal: 'WhatsApp 360',
   qualificacaoLead: 'Lead',
   intermediario: 'Duotalk',
+  eventGroup: 'OPORTUNIDADE',
   intencao: 'DVNU - Veículos Novos',
 };
 
@@ -73,6 +74,25 @@ describe('Syonet mappings', () => {
         ],
         lead,
       ),
+    ).toThrowError(expect.objectContaining({ code: 'SYONET_EVENT_TYPE_MAPPING_NOT_FOUND' }));
+  });
+
+  it('usa lead.eventGroup em vez de OPORTUNIDADE fixo para filtrar o catálogo', () => {
+    const types = [
+      { ativo: true, idGrupoEvento: 'LEAD', idTipoEvento: 'NOVOS WEB' },
+      { ativo: true, idGrupoEvento: 'OPORTUNIDADE', idTipoEvento: 'NOVOS WEB' },
+    ];
+    expect(selectEventType(types, { ...lead, eventGroup: 'LEAD' })).toMatchObject({
+      idGrupoEvento: 'LEAD',
+    });
+  });
+
+  it('falha sem retry quando o tipo bate mas o grupo não corresponde ao lead.eventGroup', () => {
+    expect(() =>
+      selectEventType([{ ativo: true, idGrupoEvento: 'OPORTUNIDADE', idTipoEvento: 'NOVOS WEB' }], {
+        ...lead,
+        eventGroup: 'LEAD',
+      }),
     ).toThrowError(expect.objectContaining({ code: 'SYONET_EVENT_TYPE_MAPPING_NOT_FOUND' }));
   });
 

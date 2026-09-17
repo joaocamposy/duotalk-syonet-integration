@@ -35,6 +35,8 @@ export const duotalkLeadDataSchema = z.object({
   canal: z.string().trim().min(1).max(100).default('WhatsApp 360'),
   qualificacaoLead: z.string().trim().min(1).max(100).default('Lead'),
   intermediario: z.string().trim().min(1).max(100).default('Duotalk'),
+  eventGroup: z.string().trim().min(1).max(100).default('OPORTUNIDADE'),
+  idAgente: z.number().int().positive().optional(),
   operador: optionalText(150),
   nome: z.string().trim().min(1, 'Nome é obrigatório').max(150),
   telefone: z

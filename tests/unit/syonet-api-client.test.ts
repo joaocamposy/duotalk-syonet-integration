@@ -65,6 +65,7 @@ function makeLead(overrides: Partial<DuotalkLeadData> = {}): DuotalkLeadData {
     canal: 'WhatsApp 360',
     qualificacaoLead: 'Lead',
     intermediario: 'Duotalk',
+    eventGroup: 'OPORTUNIDADE',
     intencao: 'DVNU - Veículos Novos',
     ...overrides,
   };
@@ -156,6 +157,17 @@ describe('processLeadViaApi', () => {
         midia: 'DUOTALK',
         moduloCriacaoEvento: 'EVENTOS',
       },
+    });
+  });
+
+  it('usa lead.idAgente no lugar do usuário da sessão quando informado', async () => {
+    const gateway = new RecordingGateway(makeSuccessfulResponses([]));
+
+    await processLeadViaApi(makeLead({ idAgente: 9999 }), credentials, target, gateway);
+
+    expect(gateway.posts[1]).toMatchObject({
+      path: '/api/evento',
+      body: { idAgente: 9999 },
     });
   });
 

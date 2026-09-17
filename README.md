@@ -14,7 +14,7 @@ API em Fastify, TypeScript e Zod para receber leads do Duotalk, localizar ou atu
 
 ## Execução local
 
-Requisitos: Node.js 20 ou superior e npm.
+Requisitos: Node.js 24 e npm. Com nvm, execute `nvm install` e `nvm use` na raiz do projeto para usar a versão definida em `.nvmrc`.
 
 ```bash
 cp .env.example .env
@@ -47,6 +47,10 @@ Consulte o [guia de deploy](docs/deployment.md) antes de publicar a API. Ele con
 
 ## Qualidade
 
+O lint usa ESLint 10 com configuração em `eslint.config.js`, integração com Prettier e proibição de `any` explícito.
+
+O campo `allowScripts` do `package.json` autoriza os scripts de instalação do esbuild e do fsevents somente nas versões registradas. Ao atualizar esses pacotes, confira `npm install-scripts ls` e revise a autorização da nova versão.
+
 ```bash
 npm run lint
 npm run format:check
@@ -65,9 +69,11 @@ O comando aceita `dryRun: true` por padrão. Uma gravação deliberada exige `dr
 
 ## Documentação
 
+- [Como funciona](docs/COMO_FUNCIONA.md): visão geral do projeto para quem está conhecendo o código pela primeira vez.
 - [Uso da API](docs/usage.md): autenticação, envio, modos de processamento e tratamento de respostas.
 - [OpenAPI](docs/openapi.json): contrato oficial de campos, formatos e exemplos.
 - [Deploy](docs/deployment.md): configuração e operação em produção.
+- [AWS Lambda](docs/lambda-deployment.md): pacote e comandos para publicar `PROD-ms-duotalk-syonet-integration`.
 - [Arquitetura](docs/architecture.md): fluxo interno, fila, idempotência e falhas.
 - [Integração com o Syonet](docs/integrations/syonet.md): autenticação e chamadas ao CRM.
 - [Histórico de mudanças](CHANGELOG.md).

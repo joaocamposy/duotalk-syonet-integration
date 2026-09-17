@@ -89,6 +89,17 @@
                       "canal": { "type": "string", "minLength": 1, "maxLength": 100 },
                       "qualificacaoLead": { "type": "string", "minLength": 1, "maxLength": 100 },
                       "intermediario": { "type": "string", "minLength": 1, "maxLength": 100 },
+                      "eventGroup": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "description": "Grupo de evento no catálogo do Syonet usado para localizar o tipo de evento; padrão OPORTUNIDADE"
+                      },
+                      "idAgente": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Identificador do usuário Syonet a atribuir à oportunidade criada; padrão é o usuário autenticado pelas credentials"
+                      },
                       "operador": { "type": "string", "maxLength": 150 },
                       "nome": { "type": "string", "minLength": 1, "maxLength": 150 },
                       "telefone": { "type": "string", "minLength": 10, "maxLength": 30 },

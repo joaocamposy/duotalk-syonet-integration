@@ -72,9 +72,10 @@ export function selectContactForm(forms: SyonetContactForm[], lead: DuotalkLeadD
 }
 
 export function selectEventType(types: SyonetEventType[], lead: DuotalkLeadData): SyonetEventType {
+  const requestedGroup = normalize(lead.eventGroup);
   const activeTypes = types.filter(
     (type) =>
-      type.ativo !== false && normalize(type.idGrupoEvento) === 'OPORTUNIDADE' && type.idTipoEvento,
+      type.ativo !== false && normalize(type.idGrupoEvento) === requestedGroup && type.idTipoEvento,
   );
   const requested = [lead.qualificacaoLead, lead.intencao].map(normalize).filter(Boolean);
   const exact = activeTypes.find((type) => {

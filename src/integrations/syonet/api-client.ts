@@ -953,7 +953,7 @@ async function processLeadForCompany(
         idEmpresa: company.idEmpresa,
         idGrupoEvento: groupId,
         idTipoEvento: typeId,
-        idAgente: user.idUsuario,
+        idAgente: lead.idAgente ?? user.idUsuario,
         formaContato: contactForm,
         midia: selectedMedia,
         dataProximaAcao: getNextActionTimestamp(),

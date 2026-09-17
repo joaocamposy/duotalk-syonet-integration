@@ -44,9 +44,37 @@ O payload recebido é considerado a fonte mais recente para nome, email informad
 
 O cadastro envia ao Syonet somente os dados disponíveis no payload de referência do Duotalk e usa `validateFields: false` para permitir o cadastro parcial.
 
-Os de/para atuais são provisórios e deliberadamente conservadores. A forma de contato tenta `canal`, depois `origem` e somente equivalências declaradas; o tipo de evento usa `qualificacaoLead` e `intencao`; a mídia usa `intermediario`. Não existe alternativa implícita. Se o Syonet não oferecer uma opção confirmada, o fluxo falha antes de criar cliente ou oportunidade. Na validação funcional, somente o arquivo de configuração de mapeamentos deve ser alterado.
+Os de/para atuais são provisórios e deliberadamente conservadores. A forma de contato tenta `canal`, depois `origem` e somente equivalências declaradas; o tipo de evento usa `qualificacaoLead` e `intencao`, restrito ao grupo indicado por `data.eventGroup` (padrão `OPORTUNIDADE`, mantendo o comportamento anterior quando o campo não é enviado); a mídia usa `intermediario`. Não existe alternativa implícita. Se o Syonet não oferecer uma opção confirmada, o fluxo falha antes de criar cliente ou oportunidade. Na validação funcional, somente o arquivo de configuração de mapeamentos deve ser alterado.
+
+O agente responsável pela oportunidade (`idAgente` no `POST /api/evento`) é por padrão o usuário autenticado pelas `credentials` da requisição. Um consumidor que já resolve o operador certo por conversa (fila de distribuição, atribuição manual) pode informar `data.idAgente` para sobrepor esse padrão; o Syonet rejeita a gravação se o identificador não existir ou não tiver permissão — o fluxo não valida `idAgente` localmente antes de enviar.
 
 Textos usados na observação do evento são limitados e URLs têm parâmetros sensíveis conhecidos, como `token` e `access_token`, redigidos antes da fila e novamente antes do envio ao CRM.
+
+### Dados de operador ausentes (gap conhecido, comparado à integração direta)
+
+A integração direta antiga com a Syonet (`ms-inbox-webhooks-v2/integrations/syonet`) incluía no comentário livre do evento: `operadorId` e `operadorEmail` (além do nome, já coberto aqui por `data.operador`), e — só para `triggerType` de fechamento — `operadorFechamento`, `operadorFechamentoId` e `operadorFechamentoEmail`. Nenhum desses campos tem equivalente hoje em `duotalk-syonet-integration-main`: `data.operador` carrega somente o nome, e não existe nenhum campo para operador de fechamento. Um consumidor que hoje depende dessa informação na observação do evento (ex.: auditoria por id/email do operador, ou saber quem fechou a venda) perde esse dado ao migrar do fluxo direto para este serviço. Nenhum cliente confirmado depende disso até o momento; se aparecer, adicionar campos equivalentes ao schema (mesmo padrão de `eventGroup`/`idAgente`) e embuti-los em `buildObservation` (`src/integrations/syonet/api-client.ts`).
+
+### Tipos de evento gerados por IA (`intenção`)
+
+O chatbot da Duotalk pode preencher `data.intencao` com rótulos gerados por IA no formato
+`"IA - <marca>"` (ex.: `"IA - Volvo"`). Hoje **não existe regra de negócio confirmada** para
+esse padrão em `mapping-config.ts` — nenhuma das entradas de `eventTypeRules` reconhece esses
+valores, então o processamento falha antes de criar cliente ou oportunidade, com
+`SYONET_EVENT_TYPE_MAPPING_NOT_FOUND`. Isso é o comportamento fail-closed esperado, não um bug.
+
+Durante um teste manual (ver [CLAUDE.md](../../CLAUDE.md)) foi adicionado temporariamente
+`'IA -'` à primeira regra de `eventTypeRules` (a de veículos novos), só para validar que o
+restante do fluxo (login, cliente, oportunidade) funcionava fim a fim contra um Syonet real.
+Funcionou — criou cliente e oportunidade de verdade no Grupo AB —, mas a regra foi **revertida
+de propósito** (deixada comentada em `mapping-config.ts`) porque mapear todo rótulo `"IA - *"`
+genericamente para "veículos novos" é uma decisão de negócio que ainda não foi confirmada com
+o cliente (pode haver, por exemplo, `"IA - Seminovo"` no futuro, que exigiria ir para outro
+tipo de evento).
+
+**Para reativar** (depois de decidir a regra correta com o time de negócio): descomente
+`'IA -'` no array `sourceContains` da regra desejada em `mapping-config.ts`, ou crie uma regra
+própria mais específica (por marca ou por sufixo do rótulo) antes da regra genérica de
+"veículos novos", já que `eventTypeRules` usa a primeira regra que bater (`Array.find`).
 
 ## Duplicação de oportunidades
 

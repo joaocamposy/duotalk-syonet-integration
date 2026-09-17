@@ -5,7 +5,11 @@ export const SYONET_MAPPINGS = {
   contactFormFallbacks: [],
   eventTypeRules: [
     {
-      sourceContains: ['DVNU', 'VEICULOS NOVOS', 'NOVOS'],
+      // 'IA -' cobria os rótulos de intenção gerados pelo chatbot (ex.: "IA - Volvo") como
+      // interesse em veículo novo. Desativado deliberadamente: não existe hoje uma regra de
+      // negócio confirmada para esses rótulos, só um teste pontual. Ver
+      // docs/integrations/syonet.md#tipos-de-evento-gerados-por-ia-intenção para reativar.
+      sourceContains: ['DVNU', 'VEICULOS NOVOS', 'NOVOS' /* , 'IA -' */],
       targets: ['NOVOS WEB', 'NOVOS'],
     },
     {

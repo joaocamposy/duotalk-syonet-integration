@@ -4,6 +4,18 @@ Este guia reúne os requisitos para executar a API em produção. A relação co
 
 ## Preparação
 
+Use Node.js 24, conforme `engines.node` e `.nvmrc`. Com nvm, selecione o runtime antes de instalar as dependências:
+
+```bash
+nvm install
+nvm use
+npm ci
+```
+
+Use também Node.js 24.x ao configurar o runtime na AWS Lambda.
+
+Para a Lambda `PROD-ms-duotalk-syonet-integration`, siga o [guia de publicação manual](lambda-deployment.md). O handler é `dist/lambda.handler`, com fila desativada, concorrência reservada em 1 e Function URL protegida pelo Bearer da aplicação nas rotas operacionais.
+
 Crie o arquivo de ambiente e defina um Bearer exclusivo para os sistemas consumidores:
 
 ```bash
@@ -41,7 +53,7 @@ A aplicação valida essa chave sempre que a fila está habilitada, independente
 docker compose up --build -d
 ```
 
-A imagem usa Node.js 20, executa como usuário sem privilégios e inclui um healthcheck em `GET /health`. O Compose publica a porta somente em `127.0.0.1:3000` e mantém 45 segundos de tolerância para o encerramento gracioso.
+A imagem usa Node.js 24, executa como usuário sem privilégios e inclui um healthcheck em `GET /health`. O Compose publica a porta somente em `127.0.0.1:3000` e mantém 45 segundos de tolerância para o encerramento gracioso.
 
 ## Configuração operacional
 

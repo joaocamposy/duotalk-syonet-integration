@@ -45,6 +45,7 @@ curl --request POST 'https://api.example.com/leads' \
       "telefone": "5561999998888",
       "canal": "WhatsApp 360",
       "intermediario": "Duotalk",
+      "eventGroup": "OPORTUNIDADE",
       "intencao": "DVNU - Veículos Novos"
     }
   }'

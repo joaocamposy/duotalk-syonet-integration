@@ -14,6 +14,7 @@ const sampleLead: DuotalkLeadData = {
   canal: 'WhatsApp 360',
   qualificacaoLead: 'Lead',
   intermediario: 'Duotalk',
+  eventGroup: 'OPORTUNIDADE',
 };
 
 const credentialEnvelope = {
