@@ -19,7 +19,7 @@ Esse token autoriza o consumo da API e não contém o login do Syonet.
 Use `POST /leads`. Cada requisição contém:
 
 - `credentials`: URL HTTPS, usuário e senha do ambiente Syonet;
-- `target.companyId`: unidade esperada para a sessão;
+- `target.companyId`: unidade de destino a selecionar na sessão (o usuário deve ter acesso);
 - `dryRun`: controle opcional de homologação, fora de `data`;
 - `daysToUpdateOpenEvent`: janela opcional para reutilizar uma oportunidade aberta;
 - `data`: payload do lead conforme o OpenAPI.
@@ -51,7 +51,7 @@ curl --request POST 'https://api.example.com/leads' \
   }'
 ```
 
-`dryRun: true` autentica, valida a unidade, pesquisa o cliente e resolve os de/para sem executar `POST` ou `PATCH` no Syonet. Gravações reais exigem uma `idConversa` estável.
+`dryRun: true` autentica, seleciona e confirma a unidade, pesquisa o cliente e resolve os de/para sem criar ou atualizar clientes, oportunidades ou comentários. A seleção de unidade pode executar `POST /api/sessao/empresa`, alterando apenas o contexto da sessão. Gravações reais exigem uma `idConversa` estável.
 
 Quando `daysToUpdateOpenEvent` é maior que zero, a integração procura a oportunidade aberta mais recente do mesmo cliente, empresa, grupo e tipo dentro da janela informada. Se encontrar, adiciona a nova observação como comentário e não cria outra oportunidade. O valor `0` ou a ausência do campo preserva o comportamento padrão de criar uma oportunidade para cada nova conversa.
 
@@ -94,17 +94,17 @@ Consulte um job com `GET /queue/jobs/{jobId}`. O resultado informa se o cliente 
 
 ### Códigos estáveis
 
-| Código                                  | Significado                                            |
-| --------------------------------------- | ------------------------------------------------------ |
-| `SYONET_AUTHENTICATION_FAILED`          | Login ou sessão recusados.                             |
-| `SYONET_COMPANY_ACCESS_DENIED`          | Empresa ativa diferente de `target.companyId`.         |
-| `SYONET_CONTACT_FORM_MAPPING_NOT_FOUND` | Forma de contato sem de/para.                          |
-| `SYONET_EVENT_TYPE_MAPPING_NOT_FOUND`   | Tipo de evento sem de/para.                            |
-| `SYONET_MEDIA_MAPPING_NOT_FOUND`        | Mídia sem de/para.                                     |
-| `SYONET_DATA_CONFLICT`                  | Pesquisa ambígua ou inconclusiva.                      |
-| `SYONET_CONTRACT_INVALID`               | Resposta incompatível com o contrato esperado.         |
-| `SYONET_WRITE_REJECTED`                 | Escrita recusada pelo Syonet.                          |
-| `SYONET_WRITE_REQUIRES_RECONCILIATION`  | Escrita possivelmente aplicada sem confirmação segura. |
+| Código                                  | Significado                                                           |
+| --------------------------------------- | --------------------------------------------------------------------- |
+| `SYONET_AUTHENTICATION_FAILED`          | Login ou sessão recusados.                                            |
+| `SYONET_COMPANY_ACCESS_DENIED`          | Seleção da unidade recusada ou empresa ativa divergente após a troca. |
+| `SYONET_CONTACT_FORM_MAPPING_NOT_FOUND` | Forma de contato sem de/para.                                         |
+| `SYONET_EVENT_TYPE_MAPPING_NOT_FOUND`   | Tipo de evento sem de/para.                                           |
+| `SYONET_MEDIA_MAPPING_NOT_FOUND`        | Mídia sem de/para.                                                    |
+| `SYONET_DATA_CONFLICT`                  | Pesquisa ambígua ou inconclusiva.                                     |
+| `SYONET_CONTRACT_INVALID`               | Resposta incompatível com o contrato esperado.                        |
+| `SYONET_WRITE_REJECTED`                 | Escrita recusada pelo Syonet.                                         |
+| `SYONET_WRITE_REQUIRES_RECONCILIATION`  | Escrita possivelmente aplicada sem confirmação segura.                |
 
 ## Credenciais e dados sensíveis
 

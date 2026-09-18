@@ -9,8 +9,9 @@ API em Fastify, TypeScript e Zod para receber leads do Duotalk, localizar ou atu
 - Pesquisa o cliente pelo telefone e atualiza somente os dados divergentes.
 - Usa `idConversa` como identidade da oportunidade para evitar duplicações.
 - Pode reutilizar uma oportunidade aberta por uma janela configurada em cada requisição.
-- Valida os de/para antes da primeira escrita no CRM.
-- Oferece `dryRun` para validar autenticação, unidade, pesquisa e mapeamentos sem gravar.
+- Seleciona a unidade de destino informada em `target.companyId` e confirma o acesso.
+- Valida os de/para antes da primeira gravação de dados comerciais no CRM.
+- Oferece `dryRun` para validar autenticação, unidade, pesquisa e mapeamentos sem gravar dados comerciais (a unidade da sessão pode ser alterada).
 
 ## Execução local
 

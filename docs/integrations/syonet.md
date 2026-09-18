@@ -10,7 +10,9 @@ O serviço usa as mesmas rotas HTTP consumidas pelo portal oficial do Syonet. N�
 4. Quando a fila está habilitada, o controlador cifra os valores com AES-256-GCM. A fila persiste somente IV, texto cifrado e tag de autenticação para as credenciais.
 5. O processador descriptografa o envelope em memória e executa o login. Credenciais e dados pessoais são removidos quando o job termina.
 
-O consumidor também envia `target.companyId`, fora do objeto `data`. Imediatamente após o login, o serviço consulta `/api/sessao/empresa`. Se a empresa ativa for diferente, encerra o job com `SYONET_COMPANY_ACCESS_DENIED` antes de pesquisar ou gravar dados.
+O consumidor envia `target.companyId`, fora do objeto `data`, para escolher a unidade de destino. Após o login, o serviço consulta `GET /api/sessao/empresa`. Se a empresa ativa for diferente, seleciona o destino com `POST /api/sessao/empresa`, corpo `{"idEmpresa": <companyId>}`, e confirma a empresa ativa com outro `GET`. Uma recusa de seleção (HTTP 400, 403, 404 ou 412) ou uma empresa ainda divergente encerra o processamento com `SYONET_COMPANY_ACCESS_DENIED`, antes de pesquisar clientes ou gravar dados comerciais. O usuário precisa ter acesso à unidade solicitada.
+
+Contrato observado no portal em 17/09/2026: a seleção retorna HTTP 200 e um objeto de empresa. O serviço exige a confirmação por leitura antes de continuar; não confia apenas na resposta do POST. No teste integrado de seleção de uma unidade indisponível, o Syonet retornou HTTP 412 com a mensagem `Empresa inválida`; essa resposta também é classificada como `SYONET_COMPANY_ACCESS_DENIED`.
 
 A chave `CREDENTIAL_ENCRYPTION_KEY` protege somente o trânsito temporário pela fila; ela não substitui o gerenciamento das credenciais feito pelo sistema consumidor.
 
@@ -22,13 +24,13 @@ A chave `CREDENTIAL_ENCRYPTION_KEY` protege somente o trânsito temporário pela
 4. `POST /portal/validarLogonUsuario.do?opcaoAtualizacao` autentica e devolve os cookies.
 5. `GET /api/sessao/usuario` confirma que a sessão está válida.
 
-Os cookies ficam somente na memória. Em leituras, uma resposta `401`, `403` ou um redirecionamento inesperado renova a sessão uma única vez. Escritas nunca são repetidas automaticamente depois de rejeição de autenticação, tempo limite, falha de rede, redirecionamento ou resposta inválida. No processamento em fila, o login — que não cria registros no CRM — pode ser repetido após uma falha transitória do servidor.
+Os cookies ficam somente na memória. O processamento completo é serializado por ambiente e usuário dentro de cada processo, evitando que jobs concorrentes troquem a unidade de uma sessão compartilhada. Instâncias distintas mantêm seus próprios cookies; essa trava não coordena clientes externos que reutilizem a mesma sessão. Após renovar o login, a integração seleciona e confirma novamente `target.companyId` antes de repetir a leitura interrompida. Em leituras, uma resposta `401`, `403` ou um redirecionamento inesperado renova a sessão uma única vez. Escritas nunca são repetidas automaticamente depois de rejeição de autenticação, tempo limite, falha de rede, redirecionamento ou resposta inválida. No processamento em fila, o login — que não cria registros no CRM — pode ser repetido após uma falha transitória do servidor.
 
 Cada chamada respeita `SYONET_HTTP_TIMEOUT_MS`, cada corpo JSON é limitado por `SYONET_HTTP_MAX_RESPONSE_BYTES`, e o fluxo completo respeita `SYONET_PROCESS_TIMEOUT_MS`. As respostas são validadas antes do uso de seus identificadores ou metadados.
 
 ## Processamento do lead
 
-1. Valida a empresa ativa da sessão contra `target.companyId`.
+1. Seleciona e confirma a unidade de destino `target.companyId`, inclusive em `dryRun`. A seleção altera apenas o contexto da sessão; o `dryRun` não cria nem atualiza clientes, oportunidades ou comentários.
 2. Pesquisa o cliente por telefone em `GET /api/cliente` e exige correspondência exata no cadastro retornado.
 3. Quando encontra o cliente, abre o cadastro completo em `GET /api/cliente/{idCliente}` e compara nome, email e telefone celular com o payload recebido.
 4. Consulta usuário, formas de contato, tipos de evento e mídias permitidas antes de qualquer escrita.

@@ -14,7 +14,7 @@ Este documento descreve o fluxo interno da integração Duotalk → Syonet. Para
 O contrato separa responsabilidades:
 
 - `credentials` identifica e autentica o tenant Syonet;
-- `target.companyId` declara a unidade esperada;
+- `target.companyId` determina a unidade de destino;
 - `dryRun` controla a execução;
 - `data` contém somente os dados do lead.
 
@@ -42,7 +42,7 @@ A API não aceita novos jobs quando a fila está sem processador ou sem capacida
 O fluxo comum aos dois modos:
 
 1. autentica no Syonet e valida a sessão;
-2. confirma que a empresa ativa corresponde a `target.companyId`;
+2. seleciona `target.companyId` na sessão e confirma a empresa ativa antes de pesquisar clientes;
 3. pesquisa o cliente pelo telefone e exige correspondência exata;
 4. abre e compara o cadastro quando o cliente já existe;
 5. resolve forma de contato, tipo de evento e mídia;

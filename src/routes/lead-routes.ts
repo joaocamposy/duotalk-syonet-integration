@@ -136,7 +136,7 @@ export async function leadRoutes(fastify: FastifyInstance): Promise<void> {
           dryRun: {
             type: 'boolean',
             description:
-              'Controle de execução; true valida o fluxo sem executar POST ou PATCH no Syonet',
+              'Controle de execução; true seleciona a unidade e valida o fluxo sem criar ou atualizar clientes, oportunidades ou comentários',
           },
           daysToUpdateOpenEvent: {
             type: 'integer',
@@ -169,7 +169,12 @@ export async function leadRoutes(fastify: FastifyInstance): Promise<void> {
             required: ['companyId'],
             additionalProperties: false,
             properties: {
-              companyId: { type: 'integer', minimum: 1 },
+              companyId: {
+                type: 'integer',
+                minimum: 1,
+                description:
+                  'Unidade de destino a selecionar na sessão Syonet; o usuário deve ter acesso',
+              },
             },
           },
           data: {

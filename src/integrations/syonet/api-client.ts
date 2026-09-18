@@ -565,6 +565,30 @@ function buildClientUpdatePayload(
   return update;
 }
 
+async function selectSessionCompany(
+  api: Pick<SyonetGateway, 'get' | 'post'>,
+  companyId: number,
+): Promise<SyonetCompany> {
+  const readCompany = async () =>
+    parseSyonetRead(
+      syonetCompanySchema,
+      await api.get<unknown>('/api/sessao/empresa'),
+      'consultar a empresa ativa',
+    );
+  let company = await readCompany();
+  if (company.idEmpresa !== companyId) {
+    await api.post<unknown>('/api/sessao/empresa', { idEmpresa: companyId });
+    company = await readCompany();
+  }
+  if (company.idEmpresa !== companyId) {
+    throw new NonRetryableJobError(
+      `O Syonet não confirmou a seleção da companyId ${companyId}; empresa ativa: ${company.idEmpresa}`,
+      { code: SYONET_COMPANY_ACCESS_DENIED },
+    );
+  }
+  return company;
+}
+
 export class HttpSyonetGateway implements SyonetGateway {
   private readonly baseUrl: string;
   private readonly cacheKey: string;
@@ -575,6 +599,7 @@ export class HttpSyonetGateway implements SyonetGateway {
     private readonly user: string,
     private readonly pass: string,
     private readonly processSignal?: AbortSignal,
+    private readonly companyId?: number,
   ) {
     const validatedCredentials = syonetCredentialsSchema.safeParse({
       url,
@@ -618,6 +643,26 @@ export class HttpSyonetGateway implements SyonetGateway {
       this.pass,
       this.processSignal,
     );
+    if (this.companyId !== undefined) {
+      // A seleção também precisa ser refeita após uma renovação do login.
+      // As chamadas internas não renovam novamente a sessão, evitando recursão.
+      await selectSessionCompany(
+        {
+          get: <T>(path: string) => this.request<T>(path, { method: 'GET' }, false),
+          post: <T>(path: string, body: unknown) =>
+            this.request<T>(
+              path,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+              },
+              false,
+            ),
+        },
+        this.companyId,
+      );
+    }
     cacheSession(this.cacheKey, this.cookieHeader);
   }
 
@@ -667,6 +712,13 @@ export class HttpSyonetGateway implements SyonetGateway {
     if (!response.ok) {
       const message = `Syonet recusou ${options.method ?? 'GET'} ${path}: HTTP ${response.status}`;
       if (
+        path === '/api/sessao/empresa' &&
+        options.method === 'POST' &&
+        [400, 403, 404, 412].includes(response.status)
+      ) {
+        throw new NonRetryableJobError(message, { code: SYONET_COMPANY_ACCESS_DENIED });
+      }
+      if (
         options.method === 'POST' ||
         options.method === 'PATCH' ||
         (response.status >= 300 && response.status < 500)
@@ -706,6 +758,23 @@ export async function processLeadViaApi(
   gateway?: SyonetGateway,
   options: { dryRun?: boolean; daysToUpdateOpenEvent?: number } = {},
 ): Promise<LeadProcessResult> {
+  // A empresa é estado mutável da sessão. Nenhum job do mesmo usuário pode
+  // trocar a unidade enquanto outro ainda pesquisa ou grava dados.
+  const sessionLockKey = createHash('sha256')
+    .update(JSON.stringify(['session', credentials.url, credentials.username]))
+    .digest('hex');
+  return withConversationLock(sessionLockKey, () =>
+    processLeadInSession(lead, credentials, target, gateway, options),
+  );
+}
+
+async function processLeadInSession(
+  lead: DuotalkLeadData,
+  credentials: SyonetCredentials,
+  target: SyonetTarget,
+  gateway: SyonetGateway | undefined,
+  options: { dryRun?: boolean; daysToUpdateOpenEvent?: number },
+): Promise<LeadProcessResult> {
   const api =
     gateway ??
     new HttpSyonetGateway(
@@ -713,18 +782,9 @@ export async function processLeadViaApi(
       credentials.username,
       credentials.password,
       AbortSignal.timeout(env.SYONET_PROCESS_TIMEOUT_MS),
+      target.companyId,
     );
-  const company = parseSyonetRead(
-    syonetCompanySchema,
-    await api.get<unknown>('/api/sessao/empresa'),
-    'consultar a empresa ativa',
-  );
-  if (company.idEmpresa !== target.companyId) {
-    throw new NonRetryableJobError(
-      `A companyId ${target.companyId} não está disponível na sessão do usuário Syonet; empresa ativa: ${company.idEmpresa}`,
-      { code: SYONET_COMPANY_ACCESS_DENIED },
-    );
-  }
+  const company = await selectSessionCompany(api, target.companyId);
 
   const daysToUpdateOpenEvent = options.daysToUpdateOpenEvent ?? 0;
   const process = () =>

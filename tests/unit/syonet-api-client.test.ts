@@ -729,8 +729,10 @@ describe('processLeadViaApi', () => {
     expect(gateway.posts).toHaveLength(0);
   });
 
-  it('recusa companyId diferente da empresa ativa antes de qualquer escrita', async () => {
-    const gateway = new RecordingGateway(makeSuccessfulResponses([]));
+  it('interrompe antes de pesquisar clientes se a troca não confirmar a unidade', async () => {
+    const responses = makeSuccessfulResponses([]);
+    responses.set('POST /api/sessao/empresa', { idEmpresa: 99 });
+    const gateway = new RecordingGateway(responses);
 
     await expect(
       processLeadViaApi(makeLead(), credentials, { companyId: 99 }, gateway),
@@ -738,8 +740,172 @@ describe('processLeadViaApi', () => {
       name: 'NonRetryableJobError',
       code: 'SYONET_COMPANY_ACCESS_DENIED',
     });
-    expect(gateway.posts).toHaveLength(0);
-    expect(gateway.getPaths).toEqual(['/api/sessao/empresa']);
+    expect(gateway.posts).toEqual([{ path: '/api/sessao/empresa', body: { idEmpresa: 99 } }]);
+    expect(gateway.getPaths).toEqual(['/api/sessao/empresa', '/api/sessao/empresa']);
+  });
+
+  it.each([false, true])('seleciona a unidade antes de processar (dryRun=%s)', async (dryRun) => {
+    const responses = makeSuccessfulResponses([]);
+    responses.set('/api/sessao/empresa', { idEmpresa: 10 });
+    const base = new RecordingGateway(responses);
+    const gateway: SyonetGateway = {
+      get: <T>(path: string) => base.get<T>(path),
+      patch: <T>(path: string, body: unknown) => base.patch<T>(path, body),
+      post: async <T>(path: string, body: unknown): Promise<T> => {
+        if (path === '/api/sessao/empresa') {
+          base.posts.push({ path, body });
+          base.operations.push(`POST ${path}`);
+          responses.set(path, body);
+          return body as T;
+        }
+        return base.post<T>(path, body);
+      },
+    };
+    const result = await processLeadViaApi(makeLead(), credentials, target, gateway, { dryRun });
+    expect(result.companyId).toBe(25);
+    expect(base.operations.slice(0, 3)).toEqual([
+      'GET /api/sessao/empresa',
+      'POST /api/sessao/empresa',
+      'GET /api/sessao/empresa',
+    ]);
+    expect(base.posts[0]).toEqual({ path: '/api/sessao/empresa', body: { idEmpresa: 25 } });
+    if (dryRun) expect(base.posts).toHaveLength(1);
+    else
+      expect(base.posts.find((post) => post.path === '/api/evento')?.body).toMatchObject({
+        idEmpresa: 25,
+      });
+  });
+
+  it('mantém a unidade do job durante processamento simultâneo do mesmo usuário', async () => {
+    const responses = makeSuccessfulResponses([]);
+    for (const [path, response] of [...responses]) {
+      responses.set(
+        path.replaceAll('/25/', '/113/').replace('idEmpresa=25', 'idEmpresa=113'),
+        response,
+      );
+    }
+    const base = new RecordingGateway(responses);
+    let activeCompany = 25;
+    let releaseFirst: () => void = () => undefined;
+    const pause = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let started: () => void = () => undefined;
+    const firstStarted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const selected: number[] = [];
+    const gateway: SyonetGateway = {
+      get: async <T>(path: string): Promise<T> => {
+        if (path === '/api/sessao/empresa') return { idEmpresa: activeCompany } as T;
+        if (path.startsWith('/api/cliente?') && activeCompany === 25) {
+          started();
+          await pause;
+          expect(activeCompany).toBe(25);
+        }
+        return base.get<T>(path);
+      },
+      patch: <T>(path: string, body: unknown) => base.patch<T>(path, body),
+      post: async <T>(path: string, body: unknown): Promise<T> => {
+        if (path === '/api/sessao/empresa') {
+          activeCompany = (body as { idEmpresa: number }).idEmpresa;
+          selected.push(activeCompany);
+          return body as T;
+        }
+        return base.post<T>(path, body);
+      },
+    };
+    const first = processLeadViaApi(makeLead(), credentials, target, gateway, { dryRun: true });
+    await firstStarted;
+    const second = processLeadViaApi(makeLead(), credentials, { companyId: 113 }, gateway, {
+      dryRun: true,
+    });
+    await Promise.resolve();
+    expect(selected).toEqual([]);
+    releaseFirst();
+    expect((await Promise.all([first, second])).map((result) => result.companyId)).toEqual([
+      25, 113,
+    ]);
+    expect(selected).toEqual([113]);
+  });
+
+  function authenticationResponses(): Response[] {
+    return [
+      new Response('', { headers: { 'set-cookie': 'JSESSIONID=initial; Path=/' } }),
+      Response.json({ valor: publicKey }),
+      new Response(null, {
+        status: 302,
+        headers: { 'set-cookie': 'JSESSIONID=authenticated; Path=/' },
+      }),
+      Response.json({ idUsuario: 1671 }),
+    ];
+  }
+
+  it('restabelece a unidade após renovar o login antes de repetir uma leitura', async () => {
+    const replies = [
+      ...authenticationResponses(),
+      Response.json({ idEmpresa: 25 }),
+      Response.json({ idEmpresa: 113 }),
+      Response.json({ idEmpresa: 113 }),
+      Response.json({}, { status: 401 }),
+      ...authenticationResponses(),
+      Response.json({ idEmpresa: 25 }),
+      Response.json({ idEmpresa: 113 }),
+      Response.json({ idEmpresa: 113 }),
+      Response.json([]),
+    ];
+    const fetchMock = vi.fn(async () => {
+      const reply = replies.shift();
+      if (!reply) throw new Error('Chamada inesperada');
+      return reply;
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const gateway = new HttpSyonetGateway(
+      credentials.url,
+      credentials.username,
+      credentials.password,
+      undefined,
+      113,
+    );
+    await expect(gateway.get('/api/cliente')).resolves.toEqual([]);
+    const calls = vi.mocked(fetch).mock.calls;
+    expect(
+      calls.filter(
+        ([url, init]) => String(url).endsWith('/api/sessao/empresa') && init?.method === 'POST',
+      ),
+    ).toHaveLength(2);
+    expect(calls.slice(-4).map(([url, init]) => [String(url), init?.method])).toEqual([
+      [credentials.url + '/api/sessao/empresa', 'GET'],
+      [credentials.url + '/api/sessao/empresa', 'POST'],
+      [credentials.url + '/api/sessao/empresa', 'GET'],
+      [credentials.url + '/api/cliente', 'GET'],
+    ]);
+    expect(replies).toHaveLength(0);
+  });
+
+  it.each([400, 403, 404, 412])('interrompe seleção recusada com HTTP %s', async (status) => {
+    const replies = [
+      ...authenticationResponses(),
+      Response.json({ idEmpresa: 25 }),
+      Response.json({}, { status }),
+    ];
+    const fetchMock = vi.fn(async () => {
+      const reply = replies.shift();
+      if (!reply) throw new Error('Chamada inesperada');
+      return reply;
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const gateway = new HttpSyonetGateway(
+      credentials.url,
+      credentials.username,
+      credentials.password,
+      undefined,
+      113,
+    );
+    await expect(gateway.get('/api/cliente')).rejects.toMatchObject({
+      code: 'SYONET_COMPANY_ACCESS_DENIED',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(6);
   });
 
   it('não renova a sessão nem repete um POST recusado por autenticação', async () => {
