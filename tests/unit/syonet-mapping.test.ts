@@ -50,6 +50,18 @@ describe('Syonet mappings', () => {
     expect(selectMedia([{ descricao: 'DUOTALK' }], lead)).toBe('DUOTALK');
   });
 
+  it('mapeia canal Duotalk para a forma de contato WHATSAPP', () => {
+    expect(
+      selectContactForm(
+        [
+          { descricao: 'INTERNET', status: true },
+          { descricao: 'WHATSAPP', status: true },
+        ],
+        { ...lead, canal: 'Duotalk', origem: 'Inbound' },
+      ),
+    ).toBe('WHATSAPP');
+  });
+
   it('falha sem retry quando a forma de contato não tem de/para', () => {
     expect(() =>
       selectContactForm(

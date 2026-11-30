@@ -1,6 +1,8 @@
 export const SYONET_MAPPINGS = {
   contactFormAliases: {
     'WHATSAPP 360': ['WHATSAPP'],
+    // Lambda ms-inbox-webhooks-v2 envia canal "Duotalk" para leads de WhatsApp (DUOP-4177).
+    DUOTALK: ['WHATSAPP'],
   } as Record<string, string[]>,
   contactFormFallbacks: [],
   eventTypeRules: [
